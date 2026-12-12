@@ -31,6 +31,7 @@ import csv
 import hashlib
 import os
 import queue
+import random
 import re
 import shutil
 import socket
@@ -615,6 +616,105 @@ class Console:
         self.write(self.paint(("─" if self.unicode else "-") * (width or self.rule_width), "90"))
 
 
+# --------------------------------------------------------------------------- #
+# When it goes wrong it still looks like the tool, and it has opinions
+# --------------------------------------------------------------------------- #
+
+_SNARK = {
+    "noargs": (
+        "Zero arguments. Zero targets. Zero idea what to scan. Bold opening move.",
+        "You summoned the scanner and gave it nothing to scan. It is waiting. Dramatically.",
+        "No arguments detected. Somewhere out there, a patched IIS server is relaxing.",
+    ),
+    "no_target": (
+        "You forgot -t or -l. The scanner scans; it does not guess.",
+        "No target. I cannot breach a server I have not been introduced to.",
+        "Target missing. Even Umbrella Corporation labelled its specimens.",
+    ),
+    "bad_arg": (
+        "That flag does not exist. I checked twice, hoping I was wrong.",
+        "Unknown option. The shell parsed it; argparse refused to believe it.",
+        "That argument is not a thing. The help panel lists the things.",
+    ),
+    "bad_value": (
+        "That value is not valid. Numbers are hard, I know.",
+        "The parser read that value, blinked, and quietly gave up.",
+        "Invalid value. Try one that exists.",
+    ),
+    "list_missing": (
+        "That asset list is missing, unreadable, or was typed from memory.",
+        "Cannot open the list. It is not there. Files rarely are, when missing.",
+        "No such file. Classic.",
+    ),
+    "list_empty": (
+        "I parsed the list and found zero usable assets. Genuinely impressive.",
+        "Nothing in there resembles a host. That file is a mood, not an inventory.",
+        "Zero assets survived parsing. The list was decorative.",
+    ),
+    "csv_dir": (
+        "That output directory does not exist. I run commands on IIS; I do not mkdir for you.",
+        "No such directory for the CSV. Create it first. I will wait.",
+        "The CSV has nowhere to live. Give it a directory that exists.",
+    ),
+    "csv_write": (
+        "Cannot write the CSV. chmod is right there, and it is not shy.",
+        "The disk said no. The disk is usually right.",
+    ),
+    "exec_no_cmd": (
+        "--exec with no command. Running nothing on a remote box is a bold strategy.",
+        "Exec mode, zero commands. The server was ready and everything.",
+    ),
+    "exec_list": (
+        "--exec on a list. One command, one machine. This is not a drive-through.",
+        "Exec mode is a scalpel, not a shotgun. Pick one asset.",
+    ),
+    "exec_many": (
+        "Two targets, one command. Pick a favourite.",
+        "Exec mode takes exactly one asset. Decide who gets it.",
+    ),
+    "interrupt": (
+        "Interrupted. The scan stops; the vulnerable hosts stay vulnerable.",
+        "Ctrl-C. Fair.",
+        "Stopped. The payload will keep.",
+    ),
+    "unexpected": (
+        "Something broke that I did not predict, which is mildly embarrassing.",
+        "Unexpected failure. The payload is fine; this one is on the tool.",
+    ),
+}
+
+
+def snark(kind):
+    """One sarcastic line for the occasion."""
+    return random.choice(_SNARK.get(kind, _SNARK["unexpected"]))
+
+
+def fail(headline, detail="", kind="unexpected", hint="", code=2):
+    """Short card, one rude sentence, exit. Errors should look like the tool too."""
+    ui = Console(colour=True)
+    width = max(64, min(96, shutil.get_terminal_size((96, 24)).columns))
+    ui.rule_width = width
+    ui.write()
+    ui.write(ui.shade("━" * width, _INK["band"]))
+    ui.write(" " + ui.shade("[!] " + headline.upper(), _INK["tag"]))
+    ui.write(ui.shade("━" * width, _INK["band"]))
+    ui.write()
+    for line in textwrap.wrap(" ".join(snark(kind).split()), width - 4):
+        ui.write("  " + ui.shade(line, (214, 198, 196)))
+    if detail:
+        ui.write()
+        for line in textwrap.wrap(" ".join(str(detail).split()), width - 8):
+            ui.write("    " + ui.shade(line, _INK["dim"]))
+    if hint:
+        ui.write()
+        prefix = "fix: "
+        for index, line in enumerate(textwrap.wrap(" ".join(hint.split()), width - 10)):
+            ui.write("  " + ui.shade((prefix if index == 0 else " " * len(prefix)) + line,
+                                    _INK["dim"]))
+    ui.write()
+    raise SystemExit(code)
+
+
 class RateLimiter:
     """Token bucket shared by all workers; rate is requests per second."""
 
@@ -822,7 +922,8 @@ def load_targets(args):
                 with open(args.list, "r", encoding="utf-8-sig", errors="replace") as handle:
                     lines.extend(handle.read().splitlines())
             except OSError as exc:
-                raise SystemExit("error: cannot read %s: %s" % (args.list, exc))
+                fail("asset list unreadable", "%s: %s" % (args.list, exc), "list_missing",
+                     "point -l at a readable file, or use -t for a single asset", code=2)
     targets, seen, bad = [], set(), []
     duplicates = 0
     command = ""
@@ -1861,8 +1962,13 @@ class CsvSink:
         self.rows = []
         directory = os.path.dirname(os.path.abspath(path))
         if not os.path.isdir(directory):
-            raise SystemExit("error: output directory does not exist: %s" % directory)
-        self.handle = open(path, "w", newline="", encoding="utf-8-sig")
+            fail("output directory missing", directory, "csv_dir",
+                 "create it, or pass -o a path that exists", code=2)
+        try:
+            self.handle = open(path, "w", newline="", encoding="utf-8-sig")
+        except OSError as exc:
+            fail("cannot write the csv", "%s: %s" % (path, exc), "csv_write",
+                 "pick a writable path, or run with --no-csv", code=2)
         self.writer = csv.DictWriter(self.handle, fieldnames=CSV_FIELDS, lineterminator="\n")
         self.writer.writeheader()
         self.handle.flush()
@@ -1914,64 +2020,74 @@ def rail_rows(ui):
     return block
 
 
-def print_banner(ui, opts, targets, csv_path):
-    """BLOOD PROTOCOL title card: hazard bands hug the wordmark, sidebar hangs off the N."""
-    width = ui.rule_width
-    art = ()
-    if not (ui.quiet or not opts.banner or not ui.unicode):
-        # The glyphs are 59 columns wide. Left tight inside a 96 column card the
-        # wordmark floated small in the middle of the frame, so the letter gaps
-        # stretch to fill about 86% of the card and the art scales with the
-        # layout instead of staying one fixed size.
-        art = build_art("NEMESIIS", gap="")
-        span = width * 0.86 - len(art[0])
-        gap = max(0, min(4, int(round(span / 7))))
-        if gap:
-            art = build_art("NEMESIIS", gap=" " * gap)
+def banner_art_lines(ui, width=None):
+    """BLOOD PROTOCOL title card: hazard bands hug the wordmark, sidebar hangs off the N.
+
+    Returns painted lines, or the plain wordmark when the box art cannot render,
+    so the run banner and the help panel are always the same card.
+    """
+    width = width or ui.rule_width
+    plain = ["  " + ui.gradient("N E M E S I I S"),
+             "  " + ui.paint(_CVE + "  //  " + _GIT, "2;31")]
+    if not ui.unicode or width < 60:
+        return plain
+    # The glyphs are 59 columns wide. Left tight inside a 96 column card the
+    # wordmark floated small in the middle of the frame, so the letter gaps
+    # stretch to fill about 86% of the card and the art scales with the
+    # layout instead of staying one fixed size.
+    art = build_art("NEMESIIS", gap="")
+    span = width * 0.86 - len(art[0])
+    gap = max(0, min(4, int(round(span / 7))))
+    if gap:
+        art = build_art("NEMESIIS", gap=" " * gap)
     art_width = max((len(line) for line in art), default=0)
     block = rail_rows(ui)
-    block_width = max((len(plain) for plain, _ in block), default=0)
-    body_width = max(art_width, block_width)
+    block_width = max((len(line) for line, _ in block), default=0)
+    if not art or max(art_width, block_width) + 4 > width:
+        return plain
     # Banner, table and summary all share one column: the card takes the full
     # layout width and the art is centred inside it. Hugging the wordmark made
     # the card shrink to ~87 columns while the results table sprawled across a
     # wide terminal, which is what read as "the banner got small".
-    card = width
+    hazard = ui.shade("━" * width, _INK["band"])
+    left_text = "[!] B I O H A Z A R D   C L A S S   I V"
+    right_text = "RACCOON / 1998"
+    tail = width - len(left_text) - len(right_text) - 2
+    if tail < 1:
+        right_text, tail = "", 1
+    lines = [hazard,
+             " " + ui.shade(left_text, _INK["lbl"]) + " " * tail
+             + ui.shade(right_text, _INK["dim"]),
+             hazard,
+             ""]
+    art_left = (width - art_width) // 2
+    for index, line in enumerate(art):
+        lines.append(" " * art_left + ui.shade(line, _INK["blood"][min(index, 5)]))
+    lines.append("")
+    # The sidebar sits flush against the card's left edge, so the rail is a
+    # continuation of the hazard bar above it instead of floating under the
+    # wordmark. The wordmark itself stays centred.
+    lines.extend(painted for _, painted in block)
+    lines.append("")
+    lines.append(ui.neon(width))
+    tagline = " ".join(_TAGLINE)
+    lines.append(" " * max(0, (width - len(tagline)) // 2) + ui.shade(tagline, _INK["tag"]))
+    lines.append(ui.neon(width, core=(226, 22, 26)))
+    lines.append("   " + ui.shade(_FOOTER, _INK["dim"]))
+    return lines
 
-    ui.write()
-    if art and body_width + 4 <= width:
-        hazard = ui.shade("━" * card, _INK["band"])
-        left_text = "[!] B I O H A Z A R D   C L A S S   I V"
-        right_text = "RACCOON / 1998"
-        gap = card - len(left_text) - len(right_text) - 2
-        if gap < 1:
-            right_text, gap = "", 1
-        edge = ""
-        ui.write(edge + hazard)
-        ui.write(edge + " " + ui.shade(left_text, _INK["lbl"]) + " " * gap
-                 + ui.shade(right_text, _INK["dim"]))
-        ui.write(edge + hazard)
+
+def print_banner(ui, opts, targets, csv_path):
+    """Title card, then one line of run settings."""
+    if not ui.quiet:
         ui.write()
-        art_left = (card - art_width) // 2
-        # The sidebar sits flush against the card's left edge, so the rail is a
-        # continuation of the hazard bar above it instead of floating under the
-        # wordmark. The wordmark itself stays centred.
-        block_left = 0
-        for index, line in enumerate(art):
-            ui.write(" " * art_left + ui.shade(line, _INK["blood"][min(index, 5)]))
+        if opts.banner:
+            for line in banner_art_lines(ui, ui.rule_width):
+                ui.write(line)
+        else:
+            ui.write("  " + ui.gradient("N E M E S I I S"))
+            ui.write("  " + ui.paint(_CVE + "  //  " + _GIT, "2;31"))
         ui.write()
-        for plain, painted in block:
-            ui.write(" " * block_left + painted)
-        ui.write()
-        ui.write(edge + ui.neon(card))
-        tagline = " ".join(_TAGLINE)
-        ui.write(edge + " " * max(0, (card - len(tagline)) // 2) + ui.shade(tagline, _INK["tag"]))
-        ui.write(edge + ui.neon(card, core=(226, 22, 26)))
-        ui.write(edge + "   " + ui.shade(_FOOTER, _INK["dim"]))
-    elif not ui.quiet:
-        ui.write("  " + ui.gradient("N E M E S I I S"))
-        ui.write("  " + ui.paint(_CVE + "  //  " + _GIT, "2;31"))
-    ui.write()
 
     settings = [
         plural(len(targets), "asset"),
@@ -2245,7 +2361,8 @@ def run(targets, opts, ui, csv_path):
     except KeyboardInterrupt:
         bar.erase()
         ui.write()
-        ui.write(ui.paint("interrupted: keeping partial results", "1;33"))
+        ui.write("  " + ui.paint(snark("interrupt"), "1;33")
+                 + ui.sep + ui.paint("partial results kept", "90"))
         elapsed = time.monotonic() - started
         if sink:
             sink.finalize()
@@ -2320,22 +2437,25 @@ def _action_help(action, prog):
         return text.replace("%%", "%")
 
 
-def help_panel(parser):
-    """--help in the banner's ink: grouped by what the operator is doing."""
+def help_panel(parser, notice=""):
+    """--help in the banner's ink: the title card, then every flag by task."""
     plain = (os.environ.get("NO_COLOR") or "--no-color" in sys.argv
              or not sys.stdout.isatty())
     ui = Console(colour=not plain)
     ink = _INK
     body, note = (214, 198, 196), (255, 138, 128)
     width = max(70, min(100, shutil.get_terminal_size((96, 24)).columns))
+    ui.rule_width = width
     out = []
 
-    hazard = ui.shade("━" * width, ink["band"])
-    out += [hazard,
-            " " + ui.shade("[!] " + os.path.basename(parser.prog).upper(), ink["tag"])
-            + "   " + ui.shade(_CVE, ink["val"]),
-            hazard,
-            ""]
+    # The panel opens with the same card the tool prints when it runs, so
+    # --help and a bare invocation look like the same product.
+    out += banner_art_lines(ui, width)
+    out.append("")
+    if notice:
+        for line in textwrap.wrap(" ".join(notice.split()), width - 6):
+            out.append("  " + ui.shade(line, ink["tag"]))
+        out.append("")
 
     if parser.description:
         for line in textwrap.wrap(" ".join(parser.description.split()), width - 4):
@@ -2404,15 +2524,10 @@ def help_panel(parser):
         out.append("")
 
     out.append(ui.shade("─" * width, ink["rail"]))
-    left = "  // GITHUB : " + _GIT
-    right = _FOOTER + "  "
-    if len(left) + len(right) + 1 <= width:
-        out.append(ui.shade(left, ink["git"])
-                   + " " * (width - len(left) - len(right))
-                   + ui.shade(right, ink["dim"]))
-    else:
-        out.append(ui.shade(left, ink["git"]))
-        out.append("  " + ui.shade(_FOOTER, ink["dim"]))
+    start = "  // START : " + os.path.basename(parser.prog) + " -t https://iis.example.com --dry-run"
+    if len(start) > width:
+        start = "  // START : " + os.path.basename(parser.prog) + " -t URL --dry-run"
+    out.append(ui.shade(start, ink["git"]))
     return "\n".join(out) + "\n"
 
 
@@ -2421,6 +2536,17 @@ class BloodParser(argparse.ArgumentParser):
 
     def format_help(self):
         return help_panel(self)
+
+    def error(self, message, kind=None, headline="bad invocation", hint=None):
+        """argparse's default is a wall of usage text. This one has a personality.
+
+        argparse calls this with one argument; the validation checks below pass a
+        kind, a headline and a fix line so the card matches the actual mistake.
+        """
+        if kind is None:
+            kind = "bad_value" if ("invalid" in message or "expected one argument" in message) else "bad_arg"
+        fail(headline, message, kind,
+             hint or "run %s --help for the full panel" % os.path.basename(self.prog), code=2)
 
 
 def main():
@@ -2510,19 +2636,29 @@ def main():
     parser.add_argument("--safe", action="store_true",
                         help="conservative preset: 4 threads, 4 req/s, 15s timeout, 2 retries")
     parser.add_argument("--dry-run", action="store_true", help="print requests instead of sending them")
+
+    if len(sys.argv) == 1:
+        # Bare invocation is a question: "what does this thing do?" Answer it
+        # with the banner and the whole panel instead of an argparse tantrum.
+        sys.stdout.write(help_panel(parser, notice=snark("noargs")))
+        return 2
+
     args = parser.parse_args()
 
     if not args.target and not args.list:
-        parser.error("give at least one -t/--target or -l/--list")
+        parser.error("no -t/--target and no -l/--list", kind="no_target", headline="no target",
+                     hint="-t https://iis.example.com for one asset, -l assets.txt for many")
     if args.command is not None and args.shell:
         parser.error("--exec and --shell are two different modes: pick one")
     if args.command is not None or args.shell:
         if args.list:
-            parser.error("--exec and --shell work on one asset: use -t, not -l")
+            parser.error("--exec and --shell work on one asset: use -t, not -l",
+                         kind="exec_list", headline="one asset only")
         if len(args.target or []) != 1:
-            parser.error("--exec and --shell need exactly one -t asset")
+            parser.error("got %d targets, need exactly one" % len(args.target or []),
+                         kind="exec_many", headline="one asset only")
     if args.nonce is not None and not re.fullmatch(r"[0-9a-f]{8}", args.nonce):
-        parser.error("--nonce must be 8 lowercase hex digits")
+        parser.error("--nonce must be 8 lowercase hex digits", kind="bad_value")
     if args.page != "default.aspx" and (not args.winsxs or
                                         not re.fullmatch(r"[A-Za-z0-9._-]+\.aspx", args.page)):
         parser.error("--page is a page file name inside a directory given with --winsxs, e.g. logon.aspx")
@@ -2558,18 +2694,18 @@ def main():
         proxy = args.proxy if "://" in args.proxy else "http://" + args.proxy
         parts = urlsplit(proxy)
         if not parts.hostname:
-            parser.error("--proxy needs host:port")
+            parser.error("--proxy needs host:port", kind="bad_arg")
         opts.proxy = (parts.hostname, parts.port or 8080)
         if parts.username and not args.proxy_auth:
             opts.proxy_auth = "%s:%s" % (parts.username, parts.password or "")
     opts.proxy_auth = args.proxy_auth or opts.proxy_auth
 
     if not 1 <= opts.threads <= 200:
-        parser.error("--threads must be between 1 and 200")
+        parser.error("--threads must be between 1 and 200", kind="bad_value")
     if opts.retries < 0:
-        parser.error("--retries cannot be negative")
+        parser.error("--retries cannot be negative", kind="bad_value")
     if opts.timeout <= 0:
-        parser.error("--timeout must be positive")
+        parser.error("--timeout must be positive", kind="bad_value")
 
     targets, bad, duplicates, inline = load_targets(args)
     for message in bad:
@@ -2577,11 +2713,14 @@ def main():
     if duplicates:
         print("skipped input: %d duplicate asset(s)" % duplicates, file=sys.stderr)
     if not targets:
-        raise SystemExit("error: no usable asset in the input")
+        fail("no usable assets", "%d input line(s) rejected before the run" % len(bad),
+             "list_empty",
+             "an asset is host, host:port or https://host:port, one per line", code=2)
     if args.command is not None:
         command = args.command or inline
         if not command:
-            raise SystemExit("error: --exec needs a command, e.g. --exec \"whoami\"")
+            fail("--exec needs a command", "", "exec_no_cmd",
+                 'e.g. --exec "whoami"', code=2)
     else:
         command = inline
     opts.command = command
@@ -2623,9 +2762,11 @@ def main():
         csv_path = args.csv or "nemesiis-results-%s.csv" % datetime.now().strftime("%Y%m%d-%H%M%S")
         directory = os.path.dirname(os.path.abspath(csv_path))
         if os.path.isdir(csv_path):
-            parser.error("--csv points at a directory: %s" % csv_path)
+            parser.error("--csv points at a directory: %s" % csv_path,
+                         kind="csv_dir", headline="bad csv path")
         if not os.path.isdir(directory):
-            parser.error("output directory does not exist: %s" % directory)
+            parser.error("output directory does not exist: %s" % directory,
+                         kind="csv_dir", headline="bad csv path")
 
     print_banner(ui, opts, targets, csv_path)
 
@@ -2659,4 +2800,23 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except BrokenPipeError:
+        # Downstream closed the pipe (head, less, a CI log truncator). Not an error.
+        try:
+            sys.stdout.close()
+        except Exception:
+            pass
         os._exit(0)
+    except KeyboardInterrupt:
+        try:
+            Console(colour=True).write("\n  " + snark("interrupt"))
+        except Exception:
+            pass
+        os._exit(130)
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001 - last line of defence, always explain
+        try:
+            fail("unexpected failure", "%s: %s" % (type(exc).__name__, exc), "unexpected",
+                 "re-run with -v; if it repeats, the traceback is the useful part", code=1)
+        except SystemExit:
+            os._exit(1)
