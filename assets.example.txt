@@ -1,0 +1,18 @@
+# nemesiis-scan asset list — one asset per line.
+# Blank lines and lines starting with "#" or "//" are ignored.
+# Duplicates are collapsed. Accepted forms:
+#
+#   iis01.example.com
+#   iis02.example.com:8443
+#   10.0.0.15
+#   https://rdweb.example.com
+#   http://legacy.example.com:8080
+#
+# Anything after the host:port is ignored, and CIDR ranges are rejected on
+# purpose: expand them from your inventory first so every asset gets its own
+# CSV row and its own ticket.
+
+iis01.example.com
+iis02.example.com:8443
+10.0.0.15
+https://rdweb.example.com

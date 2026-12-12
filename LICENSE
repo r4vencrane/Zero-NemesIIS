@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Ravencrane (r4venn_)
+Copyright (c) 2026 r4vencrane
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+This software is distributed for authorised security testing and defensive
+verification only. Running it against systems you do not own or have explicit
+written permission to test may be a criminal offence in your jurisdiction.
+The licence above grants copyright permissions; it does not grant permission
+to access other people's systems.
