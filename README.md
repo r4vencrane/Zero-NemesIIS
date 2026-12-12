@@ -1,3 +1,16 @@
+<h1 align="center">CVE-2026-142748 | Zero NemeSIIS </h1>
+
+<p align="center">
+  <img src="https://img.shields.io/static/v1?style=for-the-badge&label=CVE&message=2026-142748&labelColor=0a0507&color=ff2824" alt="CVE-2026-142748"/>
+  <img src="https://img.shields.io/static/v1?style=for-the-badge&label=CLASS&message=PRE-AUTH%20RCE&labelColor=0a0507&color=ff2824&logo=dotnet&logoColor=ff2824" alt="pre-auth RCE"/>
+  <img src="https://img.shields.io/static/v1?style=for-the-badge&label=BLAST&message=W3WP%20SERVICE%20ACCOUNT&labelColor=0a0507&color=ff2824" alt="w3wp service account"/>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/static/v1?style=for-the-badge&label=LANG&message=PYTHON%203.8%2B&labelColor=0a0507&color=ff2824&logo=python&logoColor=ff2824" alt="python 3.8+"/>
+  <img src="https://img.shields.io/static/v1?style=for-the-badge&label=CHANNEL&message=BODY%20%2B%20HEADER&labelColor=0a0507&color=ff2824" alt="body + header"/>
+  <img src="https://img.shields.io/static/v1?style=for-the-badge&label=VECTORS&message=55%20%2F%2017&labelColor=0a0507&color=ff2824" alt="55 / 17 vectors"/>
+</p>
 
 ![zero_nemesiis banner](docs/banner.png)
 
