@@ -1,6 +1,5 @@
-# nemesiis-scan
 
-[![ci](https://github.com/r4vencrane/nemesiis-scan/actions/workflows/ci.yml/badge.svg)](https://github.com/r4vencrane/nemesiis-scan/actions/workflows/ci.yml)
+![zero_nemesiis banner](docs/banner.png)
 
 Inventory-scale verification tool for **CVE-2026-142748 ("NemesIIS")**, a
 pre-authentication code injection in the ASP.NET runtime compilation pipeline
@@ -12,31 +11,6 @@ header, and that is all it sends. When you explicitly ask for it, `--exec` and
 `--shell` reuse the same injection to run the command you typed through
 `cmd.exe` or `powershell.exe` and hand you stdout. It never reads files on its
 own, never drops a web shell and never persists anything.
-
-```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- [!] B I O H A Z A R D   C L A S S   I V                         RACCOON / 1998
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-       ███╗   ██╗ ███████╗ ███╗   ███╗ ███████╗ ███████╗ ██╗ ██╗ ███████╗
-       ████╗  ██║ ██╔════╝ ████╗ ████║ ██╔════╝ ██╔════╝ ██║ ██║ ██╔════╝
-       ██╔██╗ ██║ █████╗   ██╔████╔██║ █████╗   ███████╗ ██║ ██║ ███████╗
-       ██║╚██╗██║ ██╔══╝   ██║╚██╔╝██║ ██╔══╝   ╚════██║ ██║ ██║ ╚════██║
-       ██║ ╚████║ ███████╗ ██║ ╚═╝ ██║ ███████╗ ███████║ ██║ ██║ ███████║
-       ╚═╝  ╚═══╝ ╚══════╝ ╚═╝     ╚═╝ ╚══════╝ ╚══════╝ ╚═╝ ╚═╝ ╚══════╝
-
-▌ // CVE    : CVE-2026-142748
-▌ // CLASS  : PRE-AUTH RCE  ·  IIS + ASP.NET
-▌ // VECTOR : WinSxS traversal  →  #ExternalSource
-▌ // GITHUB : github.com/r4vencrane
-
-────────────────────────────────────────────────────────────────────────────────
-                               S . T . A . R . S
-────────────────────────────────────────────────────────────────────────────────
-   built by r4vencrane  ·  v2.0
-```
-
-![zero_nemesiis banner](docs/banner.png)
 
 ## Status
 
